@@ -1,0 +1,4 @@
+build/
+build-san/
+web/dist/
+tests/riscv-tests/

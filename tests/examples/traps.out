@@ -1,0 +1,3 @@
+user mode: hello through the trap handler
+machine mode: caught an illegal instruction
+user mode: still running after the illegal instruction

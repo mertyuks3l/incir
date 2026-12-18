@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make WERROR=1 CC=${{ matrix.cc }}
+      - name: Unit tests and example programs
+        run: make test WERROR=1 CC=${{ matrix.cc }}
+
+  sanitizers:
+    name: AddressSanitizer + UBSan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests with ASan/UBSan
+        run: make test SANITIZE=1 WERROR=1 CC=gcc
+
+  conformance:
+    name: riscv-tests, LLVM cross-check, C programs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang, lld and LLVM tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang-18 lld-18 llvm-18
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Official riscv-tests (rv32ui, rv32um, rv32mi)
+        run: make riscv-tests
+      - name: Encodings and disassembly against llvm-mc / llvm-objdump
+        run: make llvm-check
+      - name: C programs compiled by clang, compared with native runs
+        run: make c-programs
+
+  web:
+    name: Browser demo (WebAssembly)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          sudo apt-get update && sudo apt-get install -y clang-18 lld-18
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Build and test the demo
+        run: make web
+
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make format-check

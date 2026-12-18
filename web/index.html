@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>incir, a RISC-V emulator and assembler in C</title>
+<meta name="description" content="incir is a RISC-V RV32IM emulator, assembler and disassembler written from scratch in C. Write RISC-V assembly in your browser and step through it: the real C code, compiled to WebAssembly.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1020'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='20' font-weight='700' text-anchor='middle' fill='%23f2a7d8'%3Ei%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--term:#070b17;--ink:#d9ddee;--dim:#8d96b8;--lav:#a9b6ff;--pink:#f2a7d8;--line:#232c4a;--wide:min(1180px,calc(100vw - 2 * max(16px,4vw)))}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:clip}
+a{color:var(--lav);text-underline-offset:3px}
+a:hover{color:#fff}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--pink);color:#111;padding:6px 10px}
+main{max-width:92ch;margin:0 auto;padding:28px max(16px,4vw) 96px}
+.top,.bot{display:flex;justify-content:space-between;gap:12px;color:var(--dim)}
+.top span:nth-child(2),.bot span:nth-child(2){text-align:center}
+h1{font:inherit;margin:0}
+h2{font:inherit;font-weight:600;color:var(--lav);margin:34px 0 4px}
+.i{padding-left:7ch}
+p{margin:0 0 14px}
+b,.c{color:#fff;font-weight:600}
+.n{color:var(--pink);font-weight:600}
+dl{margin:0}
+dt{margin-top:14px;color:#fff;font-weight:600}
+dd{margin:0 0 0 7ch}
+dd p{margin:0 0 8px}
+.k{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0 2ch;margin:8px 0 12px}
+.k>span:nth-child(odd){color:#fff}
+.dim{color:var(--dim)}
+.hot{color:var(--pink)}
+pre,.scroll{overflow-x:auto}
+pre{margin:6px 0 14px;font:inherit;font-size:14px;line-height:1.5}
+code{font:inherit;color:#fff;overflow-wrap:anywhere}
+table{border-collapse:collapse;font-size:14px;margin:6px 0 10px}
+th,td{text-align:right;padding:2px 0 2px 3ch;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th{color:var(--dim);font-weight:400}
+.bot{margin-top:48px}
+.pager{position:fixed;left:0;right:0;bottom:0;background:#d9ddee;color:#0b1020;padding:4px max(16px,4vw);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:5}
+
+/* the emulator */
+.wide{width:var(--wide);margin-left:calc((100% - var(--wide)) / 2)}
+.intro{max-width:92ch;margin:0 auto;padding-left:7ch}
+.ide{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin:10px 0 8px}
+.pane{border:1px solid var(--line);background:var(--term);display:flex;flex-direction:column}
+.pane:focus-within{border-color:#3a4677}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:2ch;padding:4px 12px;border-bottom:1px solid var(--line);color:var(--dim);font-size:13px;min-height:32px}
+.bar label{display:flex;gap:.8ch;align-items:center;cursor:pointer}
+.bar input[type=checkbox]{accent-color:var(--pink);width:14px;height:14px;margin:0}
+.ed{position:relative;display:flex;height:clamp(340px,58vh,560px);overflow:hidden;font-size:14px;line-height:21px}
+#gut{margin:0;padding:10px 1ch 10px 0;width:5ch;text-align:right;color:#4a568a;overflow:hidden;user-select:none;flex:none;font:inherit;line-height:21px;border-right:1px solid var(--line)}
+#gut .bad{color:var(--pink)}
+#src{flex:1;margin:0;border:0;resize:none;background:transparent;color:var(--ink);font:inherit;line-height:21px;padding:10px 12px;white-space:pre;overflow:auto;outline:none;caret-color:var(--pink);tab-size:8;position:relative;z-index:1}
+#hl{position:absolute;left:5ch;right:0;height:21px;background:rgba(242,167,216,.13);border-left:2px solid var(--pink);pointer-events:none;z-index:0}
+.side{display:flex;flex-direction:column;gap:12px}
+#regs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2ch;padding:8px 12px;font-size:13px;line-height:1.55;white-space:pre}
+#regs span.hot{color:var(--pink);font-weight:600}
+#pcline{padding:0 12px 8px;font-size:13px;color:var(--dim);white-space:pre-wrap}
+#pcline b{font-weight:600}
+#dis,#mem{margin:0;padding:8px 12px;font-size:13px;line-height:1.55;white-space:pre;overflow-x:auto}
+#dis{min-height:calc(15 * 13px * 1.55 + 16px);cursor:default}
+#dis .cur{color:var(--pink);font-weight:600}
+#dis [data-line]:not([data-line="0"]){cursor:pointer}
+#dis .lab,#mem .lab{color:var(--lav)}
+#mem{min-height:calc(8 * 13px * 1.55 + 16px)}
+#memaddr{width:12ch;background:transparent;border:0;border-bottom:1px solid var(--line);color:#fff;font:inherit;font-size:13px;padding:2px 0}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 2ch;padding:4px 12px;border-top:1px solid var(--line);font-size:14px}
+.btn{font:inherit;font-size:14px;color:var(--lav);background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#4a568a}
+.btn:hover{color:#fff}
+#run{color:var(--pink);font-weight:600;text-decoration-color:var(--pink)}
+.ctl select{background:var(--term);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:13px;padding:3px 4px}
+#state{font-size:13px;margin-left:auto}
+.lower{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin-bottom:8px}
+#con{height:clamp(160px,26vh,260px);overflow:auto;margin:0;padding:8px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+#con .sys{color:var(--dim)}
+#con .hot,#con .err{color:var(--pink)}
+#con a.err{text-decoration:none;display:block}
+#con a.err:hover{text-decoration:underline}
+.in{display:flex;gap:1ch;align-items:center;padding:4px 12px 8px;font-size:13px;color:var(--dim)}
+#stdin{flex:1;background:transparent;border:0;border-bottom:1px solid var(--line);color:#fff;font:inherit;font-size:13px;padding:2px 0}
+.ex{display:flex;flex-wrap:wrap;gap:0 1.5ch;font-size:14px}
+.ex button{font:inherit;font-size:14px;color:var(--lav);background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#4a568a}
+.ex button[aria-pressed=true]{color:var(--pink);text-decoration-color:var(--pink)}
+.ex button:hover{color:#fff}
+#note{font-size:14px;color:var(--dim);min-height:1.65em;margin:0 0 4px}
+.keys{font-size:13px;color:var(--dim)}
+@media(max-width:900px){.ide,.lower{grid-template-columns:minmax(0,1fr)}.ed{height:clamp(300px,50vh,460px)}}
+@media(max-width:600px){body{font-size:15px}.i,.intro{padding-left:2ch}dd{margin-left:2ch}.top span:nth-child(2),.bot span:nth-child(2){display:none}.pager .h{display:none}#regs{font-size:12px;gap:0 1ch}.k.o{grid-template-columns:minmax(0,1fr)}.k.o>span:nth-child(even){padding-left:2ch;margin-bottom:6px}.keys{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#try">Skip to the emulator</a>
+<main>
+<div class="top" aria-hidden="true"><span>INCIR(1)</span><span>User Commands</span><span>INCIR(1)</span></div>
+
+<h2 id="name">NAME</h2>
+<div class="i"><h1><span class="n">incir</span> - a RISC-V emulator, assembler and disassembler, written from scratch in C</h1></div>
+
+<h2>SYNOPSIS</h2>
+<nav class="i" aria-label="Sections"><span class="c">incir</span> [<a href="#try">--try</a>] [<a href="#description">--about</a>] [<a href="#how">--how-it-works</a>] [<a href="#testing">--testing</a>] [<a href="#usage">--usage</a>] [<a href="#build">--build</a>] [<a href="https://github.com/mertyuks3l/incir">--source</a>]</nav>
+
+<h2 id="try">TRY IT</h2>
+<div class="i">
+<p>Write RISC-V assembly on the left and run it, or step through it one instruction at a time. The assembler, the CPU and the disassembler are incir's own C code, compiled to WebAssembly and running in your browser.</p>
+</div>
+
+<section class="wide" aria-label="Emulator">
+<div class="ide">
+<div class="pane">
+<div class="bar"><div class="ex" id="ex" aria-label="Example programs"></div><span id="ver" aria-hidden="true"></span></div>
+<div class="ed">
+<pre id="gut" aria-hidden="true"></pre>
+<div id="hl" hidden></div>
+<textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off" aria-label="RISC-V assembly source"></textarea>
+</div>
+<div class="ctl">
+<button class="btn" id="run" type="button">run</button>
+<button class="btn" id="step" type="button">step</button>
+<button class="btn" id="reset" type="button">reset</button>
+<label class="dim">speed <select id="speed" aria-label="Speed"><option value="0">full</option><option value="1000">1,000/s</option><option value="20">20/s</option><option value="4">4/s</option></select></label>
+<button class="btn" id="share" type="button">share</button>
+<span id="state" role="status"></span>
+</div>
+</div>
+
+<div class="side">
+<div class="pane">
+<div class="bar"><span>registers</span><label><input type="checkbox" id="dec"> signed decimal</label></div>
+<div id="regs" aria-label="Registers"></div>
+<div id="pcline"></div>
+</div>
+<div class="pane">
+<div class="bar"><span>disassembly at pc</span><label><input type="checkbox" id="alias" checked> pseudo-instructions</label></div>
+<pre id="dis" aria-label="Disassembly"></pre>
+</div>
+</div>
+</div>
+
+<div class="lower">
+<div class="pane">
+<div class="bar"><span>console</span><span id="mips"></span></div>
+<pre id="con" role="log" aria-live="polite" aria-label="Program output"></pre>
+<div class="in"><label for="stdin">stdin</label><input id="stdin" type="text" spellcheck="false" autocomplete="off" placeholder="what read(0, ...) returns, \n for a newline"></div>
+</div>
+<div class="pane">
+<div class="bar"><span>memory</span><label>at <input id="memaddr" type="text" spellcheck="false" autocomplete="off" aria-label="Memory address or symbol"></label></div>
+<pre id="mem" aria-label="Memory"></pre>
+</div>
+</div>
+<p id="note"></p>
+<p class="keys">Ctrl+Enter runs, F10 steps. Changed registers and the last bytes stored are pink. Click a line of disassembly to find it in the source. The link from share holds the whole program.</p>
+</section>
+
+<h2 id="here">WHAT RUNS HERE</h2>
+<div class="i">
+<p>The page loads a 48 KB WebAssembly module built from four of incir's source files, unchanged: <code>asm.c</code>, <code>cpu.c</code>, <code>disasm.c</code> and <code>elf.c</code>. They need no operating system, only a handful of libc functions, so they compile with plain <code>clang --target=wasm32</code>, without Emscripten or WASI. A 300-line shim (<a href="https://github.com/mertyuks3l/incir/blob/main/web/incir_wasm.c">web/incir_wasm.c</a>) gives them <code>memcpy</code> and a bump allocator, and sends the program's <code>write</code> system calls to the console above.</p>
+<p>The program gets 1 MiB of RAM from address 0, with <code>sp</code> at the top. Running at full speed, the page hands the CPU as many instructions as fit in about 12 ms per frame, so the tab stays responsive even in an endless loop.</p>
+</div>
+
+<h2 id="description">DESCRIPTION</h2>
+<div class="i">
+<p><b>incir</b> runs 32-bit RISC-V programs: the base integer instruction set, multiply and divide (RV32IM), the control and status registers (Zicsr), and machine and user privilege modes with traps. It loads ELF executables built by GCC or clang, and it has its own assembler, so a single <code>.s</code> file runs with no toolchain at all.</p>
+<p>The assembler takes the GNU syntax that compilers emit, including <code>%hi</code>, <code>%lo</code> and <code>%pcrel_hi</code> relocations, numeric local labels and the usual directives, and it produces the same bytes as LLVM's assembler. The disassembler prints what <code>llvm-objdump</code> prints. Everything is under 4,000 lines of C11 with no dependencies.</p>
+</div>
+
+<h2 id="how">HOW IT WORKS</h2>
+<dl class="i">
+<dt>Interpreter</dt>
+<dd><p>Each instruction is fetched, decoded with a switch on the opcode and executed against a flat block of RAM. Memory accesses are bounds-checked once per access, misaligned loads and stores work like on most real cores, and division follows the spec's rules for dividing by zero and for overflow without trapping. A plain loop like this one runs about 150 million instructions per second natively.</p></dd>
+<dt>Traps and privilege</dt>
+<dd><p>Exceptions (illegal instruction, misaligned jump, access fault, <code>ecall</code>, <code>ebreak</code>) set <code>mepc</code>, <code>mcause</code> and <code>mtval</code> and jump to <code>mtvec</code>, and <code>mret</code> returns to the mode saved in <code>mstatus.MPP</code>. User mode can't touch machine CSRs, and reading the cycle counter is gated by <code>mcounteren</code>. When no handler is installed, <code>ecall</code> goes to the host instead: <code>write</code>, <code>read</code> and <code>exit</code> with Linux numbers, so programs can print. The traps.s example shows both.</p></dd>
+<dt>Assembler</dt>
+<dd><p>Two passes. The first lays out text, data and bss and records every label; the second emits bytes. Pseudo-instructions like <code>li</code> can need one instruction or two, so the size is fixed in the first pass and kept. An expression like <code>len = . - msg</code> that refers to data is evaluated with two different trial addresses for the data section, and if both answers agree the value doesn't depend on the final layout, so <code>li a2, len</code> stays one instruction. <code>li</code> picks the same sequence LLVM picks, down to <code>addi</code> plus <code>slli</code> for values like 2048.</p></dd>
+<dt>Errors</dt>
+<dd><p>Every error names the line and the offending text, and the assembler keeps going to report the rest: <code>line 7: immediate out of range (-2048..2047) '4096'</code>. Click an error in the console to jump to it.</p></dd>
+<dt>Disassembler</dt>
+<dd><p>Decodes every word the way LLVM does, rejects reserved encodings (like shift amounts of 32 and above, which only exist in RV64), names CSRs, labels branch targets with symbols, and can print aliases such as <code>ret</code>, <code>li</code> and <code>beqz</code>.</p></dd>
+<dt>ELF loader</dt>
+<dd><p>Checks the header, loads the <code>PT_LOAD</code> segments and zero-fills bss, sets <code>gp</code> from <code>__global_pointer$</code>, and watches the <code>tohost</code> symbol the official test suite uses to report results. Malformed files are rejected, not trusted: the loader was fuzzed with AddressSanitizer.</p></dd>
+</dl>
+
+<h2 id="testing">TESTING</h2>
+<div class="i k o">
+<span>riscv-tests</span><span>All 65 of the official RISC-V architecture tests for rv32ui, rv32um and rv32mi pass (two need a debug module or PMP, which incir doesn't have).</span>
+<span>LLVM, bytes</span><span>4,000 random instructions and pseudo-instructions assembled by llvm-mc and by incir give identical bytes.</span>
+<span>LLVM, text</span><span>200,000 random 32-bit words disassembled by llvm-objdump and by incir agree on every line.</span>
+<span>C programs</span><span>SHA-256, sorting, N-queens, a fixed-point Mandelbrot and a small bytecode VM, compiled by clang at -O0, -O2 and -Os, print exactly what the native builds print. Each runs twice: linked by lld into an ELF, and as clang's assembly output assembled by incir itself.</span>
+<span>Unit tests</span><span>228 checks of instruction semantics, traps, encodings and error messages.</span>
+<span>Fuzzing</span><span>Random sources, random instruction streams and corrupted ELF files under AddressSanitizer and UBSan.</span>
+</div>
+<div class="i"><p>CI runs all of it with gcc and clang on every push.</p></div>
+
+<h2 id="usage">USAGE</h2>
+<div class="i k o">
+<span>incir run [-t] [-r] [-s] [-n N] [-m SIZE] FILE</span><span>Run an ELF executable or an assembly file. The exit status is the program's. -t traces every instruction, -r prints the registers at the end, -s prints the instruction count and speed, -n stops after N instructions, -m sets the RAM size (default 16M).</span>
+<span>incir asm FILE -o OUT [-l]</span><span>Assemble to a flat binary. -l prints a listing with addresses, words, disassembly and source lines.</span>
+<span>incir dis [--no-aliases] FILE</span><span>Disassemble an ELF executable, an assembly file, or a raw binary with --raw ADDR.</span>
+</div>
+<pre class="i"><code>$ incir run examples/hello.s
+Hello from RISC-V!
+$ clang --target=riscv32 -march=rv32im -O2 -S queens.c &amp;&amp; incir run queens.s</code></pre>
+
+<h2 id="build">BUILD</h2>
+<div class="i">
+<p>Needs a C11 compiler and <code>make</code>. The conformance tests also need clang with the RISC-V target, ld.lld and Python 3.</p>
+<pre><code>git clone https://github.com/mertyuks3l/incir
+cd incir
+make                 # builds ./build/incir
+make test            # unit tests and example programs
+make test-all        # also riscv-tests, the LLVM checks and the C programs
+make SANITIZE=1 test # under ASan and UBSan
+make web             # this page, in web/dist/index.html</code></pre>
+</div>
+
+<h2 id="bugs">BUGS</h2>
+<div class="i"><p>incir is a single hart with no interrupts, so <code>wfi</code> stops the program. It has no compressed instructions (C), atomics (A), floating point (F, D), supervisor mode or virtual memory, so it can't boot Linux. The assembler reads one file at a time and <code>call</code> reaches ±1 MiB.</p></div>
+
+<h2 id="see-also">SEE ALSO</h2>
+<div class="i"><p><a href="https://github.com/mertyuks3l/incir">github.com/mertyuks3l/incir</a>, <a href="https://kivi.mert-yuksel.com">kivi(1)</a>, <a href="https://riscv.org/technical/specifications/">The RISC-V Instruction Set Manual</a>, <a href="https://mert-yuksel.com">mert-yuksel.com</a></p></div>
+
+<div class="bot" aria-hidden="true"><span>incir 0.1.0</span><span>December 2026</span><span>INCIR(1)</span></div>
+</main>
+<div class="pager" aria-hidden="true">Manual page incir(1) <span id="sec">NAME</span><span class="h"> (press j/k to scroll, g/G for top/bottom)</span></div>
+<script>window.INCIR_EXAMPLES = /*INCIR_EXAMPLES*/[];</script>
+<script>
+/*INCIR_JS*/
+</script>
+<script>
+// The pager line follows the section in view; j/k/g/G scroll like less(1).
+(function () {
+  const heads = Array.from(document.querySelectorAll("h2"));
+  const sec = document.getElementById("sec");
+  const update = () => {
+    let cur = heads[0];
+    for (const h of heads) if (h.getBoundingClientRect().top < innerHeight / 3) cur = h;
+    sec.textContent = cur.textContent;
+  };
+  addEventListener("scroll", update, { passive: true });
+  update();
+  addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    if (e.key === "j") scrollBy(0, 60);
+    else if (e.key === "k") scrollBy(0, -60);
+    else if (e.key === "g") scrollTo(0, 0);
+    else if (e.key === "G") scrollTo(0, document.body.scrollHeight);
+  });
+})();
+</script>
+</body>
+</html>
