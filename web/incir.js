@@ -230,27 +230,38 @@
     $("dis").innerHTML = h;
   }
 
+  /* 16 bytes a row when the pane is wide enough for the whole line, else 8. */
+  function memBytesPerRow() {
+    const m = $("mem");
+    const cs = getComputedStyle(m);
+    const charW = parseFloat(cs.fontSize) * 0.6;
+    const avail = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return !m.clientWidth || avail >= 76 * charW ? 16 : 8;
+  }
+
   function showMem() {
     const L = vm.layout();
     const ram = vm.ram();
+    const per = memBytesPerRow();
+    const rows = per === 16 ? 8 : 12;
     let base = memAddr;
     if (base === null) base = L.dataSize || !L.bssSize ? L.data : L.bss;
-    base = Math.max(0, Math.min(base & ~15, ram.length - 128));
+    base = Math.max(0, Math.min(base & ~(per - 1), ram.length - rows * per));
     const [sa, sl] = vm.lastStore();
     const syms = vm.symbols().filter((s) => s.value >= L.data);
     let h = "";
-    for (let row = 0; row < 8; row++) {
-      const a = base + row * 16;
+    for (let row = 0; row < rows; row++) {
+      const a = base + row * per;
       let hx = "", asc = "";
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < per; i++) {
         const b = ram[a + i];
         const hot = sl && a + i >= sa && a + i < sa + sl;
         const t = b.toString(16).padStart(2, "0");
-        hx += (hot ? `<span class="hot">${t}</span>` : b ? t : `<span class="dim">${t}</span>`) + (i === 7 ? "  " : " ");
+        hx += (hot ? `<span class="hot">${t}</span>` : b ? t : `<span class="dim">${t}</span>`) + (i === 7 && per === 16 ? "  " : " ");
         const c = b >= 32 && b < 127 ? esc(String.fromCharCode(b)) : ".";
         asc += hot ? `<span class="hot">${c}</span>` : c;
       }
-      const lab = syms.find((s) => s.value >= a && s.value < a + 16);
+      const lab = syms.find((s) => s.value >= a && s.value < a + per);
       h += `${hex(a)}  ${hx} ${asc}${lab ? `  <span class="lab">${esc(lab.name)}</span>` : ""}\n`;
     }
     $("mem").innerHTML = h;
@@ -480,6 +491,10 @@
     setStatus("press run, or step through one instruction at a time", "dim");
     for (const b of $("ex").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.name === name);
     gutter();
+    if (assemble()) {
+      refresh();
+      setStatus("press run, or step through one instruction at a time", "dim");
+    }
     buttons();
     save();
   }
@@ -522,7 +537,10 @@
       }
       setTimeout(() => ($("share").textContent = "share"), 2000);
     };
-    window.addEventListener("resize", placeHighlight);
+    window.addEventListener("resize", () => {
+      placeHighlight();
+      if (vm && state !== "idle") showMem();
+    });
 
     let initial = null, name = null;
     const m = /#src=([\w-]+)/.exec(location.hash);
